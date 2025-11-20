@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Demo - Pink Floating Cards + Keypad</title>
+<style>
+  :root{
+    --bg1:#ffd1e6;
+    --bg2:#ffc8d9;
+    --accent:#ff6fa5;
+    --card-shadow: 0 8px 18px rgba(0,0,0,0.12);
+    --glass: rgba(255,255,255,0.85);
+  }
+  html,body{height:100%; margin:0; font-family: "Segoe UI", Roboto, Arial;}
+  body{
+    background: linear-gradient(180deg,var(--bg1),var(--bg2));
+    overflow:hidden;
+  }
+
+  /* container for floating elements */
+  .stage{
+    position:relative;
+    width:100%;
+    height:100vh;
+    overflow:hidden;
+  }
+
+  /* card style */
+  .card {
+    position:absolute;
+    border-radius:12px;
+    box-shadow: var(--card-shadow);
+    background:#fff;
+    padding:6px;
+    transform-origin:center;
+    transition:transform .2s;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    overflow:hidden;
+  }
+  .card img{
+    width:100%;
+    height:100%;
+    object-fit:cover;
+    display:block;
+    border-radius:8px;
+  }
+
+  /* little heart decoration */
+  .heart{
+    position:absolute;
+    width:18px;
+    height:18px;
+    background:linear-gradient(180deg,#ff5f8d,#ff9abe);
+    transform:rotate(-45deg);
+    border-radius:3px;
+    box-shadow:0 4px 10px rgba(0,0,0,0.12);
+    opacity:.9;
+  }
+  .heart:before, .heart:after{
+    content:"";
+    position:absolute;
+    width:18px; height:18px;
+    background:inherit;
+    border-radius:50%;
+  }
+  .heart:before{ top:-9px; left:0; }
+  .heart:after{ left:9px; top:0; }
+
+  /* modal keypad */
+  .modal {
+    position:absolute;
+    left:50%; top:50%;
+    transform:translate(-50%,-50%);
+    min-width:320px;
+    width:360px;
+    background: var(--glass);
+    border-radius:14px;
+    padding:18px;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.18);
+    text-align:center;
+    z-index:30;
+    backdrop-filter: blur(4px);
+  }
+  .profile{
+    width:56px;height:56px;border-radius:50%;overflow:hidden;margin:0 auto 8px;
+    border:3px solid rgba(255,255,255,0.6);
+  }
+  .profile img{width:100%;height:100%;object-fit:cover}
+  .title{ color:#e84b8b; font-weight:600; margin-bottom:8px; }
+  .display{
+    background:#fff;border-radius:10px;padding:10px;margin:8px auto 12px; width:220px;
+    box-shadow: inset 0 -4px 10px rgba(0,0,0,0.03);
+    font-size:20px; letter-spacing:6px;
+  }
+
+  .pad{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; max-width:260px;margin:0 auto; }
+  .btn{
+    background:linear-gradient(180deg,#ffe7f0,#ffd5e7);
+    border-radius:10px;padding:12px 8px;font-weight:700;font-size:18px;border:0;cursor:pointer;
+    box-shadow:0 6px 12px rgba(0,0,0,0.08); user-select:none;
+  }
+  .btn:active{ transform:translateY(2px); box-shadow:0 3px 8px rgba(0,0,0,0.06); }
+  .btn.ok{ grid-column:span 3; background: linear-gradient(180deg,#ff9bd1,#ff6fa5); color:#fff; }
+
+  /* confetti pieces */
+  .confetti {
+    position:absolute; width:10px; height:16px; opacity:0.95; z-index:60;
+    will-change: transform;
+  }
+
+  /* top-left small hearts floating behind modal */
+  .floating-hearts { position:absolute; inset:0; z-index:5; pointer-events:none; }
+
+  /* bottom keyboard hint */
+  .hint { position:absolute; left:12px; bottom:12px; color:#c43b7b; font-weight:600; opacity:0.9; z-index:40; }
+
+  /* responsive */
+  @media (max-width:420px){
+    .modal{ width:92%; min-width:200px; padding:12px; }
+    .display{ width:190px; font-size:18px; letter-spacing:5px; }
+  }
+</style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <!-- modal keypad -->
+    <div class="modal" id="modal">
+      <div class="profile"><img src="https://i.postimg.cc/mgf0cjjC/z7237154014905-9ae27d69bab40c250160064ed9dd76af.jpg" alt="avatar"></div>
+      <div class="title">Nhập mật khẩu tại đây (mật khẩu là 2011) ❤️</div>
+      <div class="display" id="display"> </div>
+      <div class="pad" id="pad">
+        <!-- buttons injected by JS -->
+      </div>
+    </div>
+
+    <div class="floating-hearts" id="hearts"></div>
+  </div>
+
+<script>
+/* ====== CONFIG ====== */
+const images = [
+  // Thay bằng đường dẫn ảnh của bạn (hoặc đường dẫn tương đối với file local)
+  "https://i.postimg.cc/V6WjRfQZ/z7241972482451-8c352e7055b53de0f380b9e0b7977e73.jpg",
+  "https://i.postimg.cc/mg1CnNWQ/z7241972886965-31a0d3c27f1f5662bcff2757b10f66f6.jpg",
+  "https://i.postimg.cc/qqZ6bgmZ/z7241974559779-b9afdef8862ed959168f6935c362eedc.jpg",
+  "https://i.postimg.cc/4Nm9KbyR/z7241976095253-37fed60f6fe9f54bc997e9a4c2409844.jpg",
+  // thêm đường dẫn ảnh ở đây nếu muốn
+];
+
+const CORRECT_CODE = "2011"; // đổi mã đúng tại đây
+
+/* ====== tạo các card ảnh nổi ====== */
+const stage = document.getElementById('stage');
+
+function makeCard(src, idx){
+  const el = document.createElement('div');
+  el.className = 'card';
+  // random size, position, rotation, speed
+  const w = 120 + Math.round(Math.random()*160); // width
+  const h = Math.round(w * (0.6 + Math.random()*0.6));
+  el.style.width = w + 'px';
+  el.style.height = h + 'px';
+
+  // initial random pos (allow partially outside top)
+  const left = Math.random() * (window.innerWidth - 60);
+  const top = Math.random() * (window.innerHeight * 0.6) - 120;
+  el.style.left = left + 'px';
+  el.style.top = top + 'px';
+
+  const rot = (Math.random()*20 - 10) + 'deg';
+  el.style.transform = `rotate(${rot})`;
+
+  // create image
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = 'photo' + idx;
+  el.appendChild(img);
+
+  // custom animation data
+  el.dataset.speed = (1 + Math.random()*1.8).toFixed(2); // px per frame-ish
+  el.dataset.amp = (10 + Math.random()*60).toFixed(0);  // horizontal sway amplitude
+  el.dataset.phase = Math.random()*Math.PI*2;
+
+  // hover scale
+  el.addEventListener('mouseenter', ()=> el.style.transform += ' scale(1.03)');
+  el.addEventListener('mouseleave', ()=> el.style.transform = `rotate(${rot})`);
+
+  stage.appendChild(el);
+  return el;
+}
+
+const cards = [];
+for(let i=0;i<images.length;i++){
+  const c = makeCard(images[i], i);
+  cards.push(c);
+}
+
+/* ====== hearts (small floating) ====== */
+function spawnHeart(){
+  const h = document.createElement('div');
+  h.className = 'heart';
+  const size = 12 + Math.random()*18;
+  h.style.width = size+'px'; h.style.height = size+'px';
+  h.style.left = (Math.random()*window.innerWidth)+'px';
+  h.style.top = (Math.random()*window.innerHeight*0.9)+'px';
+  h.style.opacity = (0.6 + Math.random()*0.4);
+  document.getElementById('hearts').appendChild(h);
+
+  // animate float up + fade
+  const duration = 5000 + Math.random()*6000;
+  h.animate([
+    { transform: `translateY(0) scale(1)` },
+    { transform: `translateY(-${80+Math.random()*180}px) scale(.6)` }
+  ], { duration, easing: 'ease-out', fill:'forwards' });
+  h.animate([{opacity:h.style.opacity},{opacity:0}],{duration,fill:'forwards'});
+
+  setTimeout(()=> h.remove(), duration+50);
+}
+setInterval(spawnHeart, 800);
+
+/* ====== main animation loop for cards ====== */
+let t0 = performance.now();
+function animate(now){
+  const dt = (now - t0) / 16.6; // approximate frames
+  t0 = now;
+  cards.forEach((el,i)=>{
+    const sp = parseFloat(el.dataset.speed);
+    const amp = parseFloat(el.dataset.amp);
+    const phase = parseFloat(el.dataset.phase);
+    // move down
+    let top = parseFloat(el.style.top);
+    top += sp * (0.6 + Math.sin(now/2000 + phase)*0.6) * 0.6;
+    // horizontal sway
+    const left = parseFloat(el.style.left);
+    const dx = Math.sin(now/1000 + phase + i) * amp * 0.002 * 40;
+    el.style.top = top + 'px';
+    el.style.left = Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, left + dx)) + 'px';
+
+    // wrap around bottom -> up top again
+    if (top > window.innerHeight + 160) {
+      el.style.top = -120 - Math.random()*140 + 'px';
+      el.style.left = Math.random()*(window.innerWidth - el.offsetWidth) + 'px';
+    }
+  });
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+
+/* ====== keypad logic ====== */
+const pad = document.getElementById('pad');
+const display = document.getElementById('display');
+
+const keys = [
+  "1","2","3",
+  "4","5","6",
+  "7","8","9",
+  "xóa","0","OK"
+];
+
+keys.forEach(k=>{
+  const b = document.createElement('button');
+  b.className = 'btn' + (k==="OK" ? ' ok' : '');
+  b.innerText = k;
+  b.addEventListener('click', ()=> onKey(k));
+  pad.appendChild(b);
+});
+
+let current = "";
+function onKey(k){
+  if(k === "xóa"){
+    current = "";
+  } else if(k === "OK"){
+    checkCode();
+    return;
+  } else {
+    if(current.length < 8) current += k; // limit length
+  }
+  display.innerText = current.split('').join(' ');
+}
+
+/* check code */
+function checkCode(){
+  if(current === CORRECT_CODE){
+    showSuccess();
+  } else {
+    // shake modal a bit & clear
+    const modal = document.getElementById('modal');
+    modal.animate([
+      { transform: 'translate(-50%,-50%) translateX(0)' },
+      { transform: 'translate(-50%,-50%) translateX(-12px)' },
+      { transform: 'translate(-50%,-50%) translateX(12px)' },
+      { transform: 'translate(-50%,-50%) translateX(0)' }
+    ], { duration:420, easing:'ease-in-out' });
+    current = "";
+    display.innerText = "";
+  }
+}
+
+/* success effect: confetti + message */
+function showSuccess(){
+  // small confetti generator
+  const colors = ['#ff6fa5','#ffd166','#6ee7b7','#9ad3ff','#f4a7d1','#c39bd3'];
+  for(let i=0;i<120;i++){
+    const piece = document.createElement('div');
+    piece.className = 'confetti';
+    piece.style.left = (window.innerWidth/2 + (Math.random()*600 - 300)) + 'px';
+    piece.style.top = (window.innerHeight/2 + (Math.random()*40 - 80)) + 'px';
+    piece.style.background = colors[Math.floor(Math.random()*colors.length)];
+    piece.style.width = (6 + Math.random()*10)+'px';
+    piece.style.height = (10 + Math.random()*12)+'px';
+    piece.style.transform = `rotate(${Math.random()*360}deg)`;
+    stage.appendChild(piece);
+
+    // animation falling outwards & rotate
+    const dx = (Math.random()*900 - 450);
+    const dy = 400 + Math.random()*800;
+    piece.animate([
+      { transform: `translate(0,0) rotate(0deg)`, opacity:1 },
+      { transform: `translate(${dx}px, ${dy}px) rotate(${Math.random()*720}deg)`, opacity:0.1 }
+    ], { duration: 1400 + Math.random()*1200, easing:'cubic-bezier(.2,.8,.2,1)', fill:'forwards' });
+    setTimeout(()=> piece.remove(), 3000);
+  }
+
+  // show success text replacing modal
+  const modal = document.getElementById('modal');
+  modal.innerHTML = `
+    <div style="padding:18px 8px">
+      <div style="font-size:22px;color:#e84b8b;font-weight:700">🎉 Mở quà thành công! 🎉</div>
+      <div style="margin-top:10px;color:#333">Chúc mừng ngày nhà giáo Việt Nam💖</div>
+      <div style="margin-top:14px"><button class="btn ok" id="closeBtn">Đóng</button></div>
+    </div>
+  `;
+  document.getElementById('closeBtn').addEventListener('click', ()=>{
+    modal.style.display = 'none';
+  });
+}
+
+/* optional: click stage to spawn extra small hearts */
+stage.addEventListener('click', (e)=>{
+  // only if clicking outside modal
+  const modal = document.getElementById('modal');
+  if(modal.contains(e.target)) return;
+  for(let i=0;i<6;i++) setTimeout(spawnHeart, i*80);
+});
+</script>
+</body>
+</html>
